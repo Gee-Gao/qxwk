@@ -118,6 +118,7 @@ let leaveRecordMonth = '';    // 请假页当前查看的月份（YYYY-MM）
 let leaveKind = 'personal';   // 录入的请假类型
 let leaveRecUnit = 'hour';    // 录入时长单位：hour 小时 / day 天
 let leaveRecPaid = false;     // 是否带薪
+let leaveDeductMode = 'ratio'; // 扣款方式：ratio 按比例 / amount 按金额
 let leaveSkipCommute = true;  // 新增请假时是否跳过当天的自动通勤记账（默认开启）
 const LEAVE_RECORD_KEY = 'qianxwk_leave_records';
 const LEAVE_KINDS = {
@@ -3260,9 +3261,9 @@ function buildMonthlySchedule(o, job, year) {
     } else {
       basePay = monthPay;
     }
-    // 请假扣薪：按当月请假折算后的工资系数缩放应发工资，五险一金基数仍按名义月薪
+    // 请假扣薪：先按当月请假折算后的工资系数缩放应发工资，再减去按金额扣款，五险一金基数仍按名义月薪
     const leaveFactor = leaveMonthPayFactor(cfg, year, m);
-    basePay *= leaveFactor;
+    basePay = Math.max(0, basePay * leaveFactor - leaveDeductAmountForMonth(cfg, monthKeyOf(new Date(year, m, 1))));
     // 当月补贴计入应发工资；只有计税补贴参与个税，五险一金缴费基数仍按月薪计算
     const monthKey = `${year}-${String(m + 1).padStart(2, '0')}`;
     const allowance = allowanceTotalOfMonth(monthKey, cfg);
@@ -3370,8 +3371,10 @@ function monthlyIncomeOf(cfg, date, grossOnly) {
   const allowance = allowanceTotalOfMonth(monthKeyOf(new Date(year, month, 1)), cfg);
   // 基准薪资取该月适用的调薪记录（月内调薪按工作日拆分）
   const base = monthBasePayOf(cfg, year, month);
-  // 税前口径：试用期折算 × 请假扣薪系数（逐月明细里的税后已达同样处理）
-  const grossBase = base * salaryFactorFor(date, cfg) * leaveMonthPayFactor(cfg, year, month);
+  // 税前口径：试用期折算 × 请假扣薪系数 - 按金额扣款（逐月明细里的税后已达同样处理）
+  const grossBase = Math.max(0,
+    base * salaryFactorFor(date, cfg) * leaveMonthPayFactor(cfg, year, month)
+    - leaveDeductAmountForMonth(cfg, monthKeyOf(date)));
   if (grossOnly) return grossBase + allowance;
   const row = monthlyScheduleRow(cfg, year, month);
   if (row) return row.net;
@@ -4736,17 +4739,21 @@ function hourlyForJobAtDate(job, date, grossOnly) {
   const workDays = Math.max(1, countWorkdaysInMonthFor(date.getFullYear(), date.getMonth(), cfg));
   const monthlyHours = getAvgPaidDailyHours(cfg) * workDays;
   const allowance = allowanceTotalOfMonth(monthKeyOf(new Date(date.getFullYear(), date.getMonth(), 1)), cfg);
+  // 按金额扣款折算成时薪扣减：从当月计时工时里平摊
+  const amountDeductPerHour = monthlyHours > 0
+    ? leaveDeductAmountForMonth(cfg, monthKeyOf(new Date(date.getFullYear(), date.getMonth(), 1))) / monthlyHours
+    : 0;
   if (mode !== 'gross') {
     // 税后口径：取逐月明细中当月到手（含补贴与个税），再折回时薪
     const row = monthlyScheduleRow(cfg, date.getFullYear(), date.getMonth());
     if (row && monthlyHours > 0) {
       rate = row.net / monthlyHours;
     } else if (monthlyHours > 0) {
-      rate += allowance / monthlyHours;
+      rate = Math.max(0, rate + allowance / monthlyHours - amountDeductPerHour);
     }
   } else if (monthlyHours > 0) {
     // 税前口径：补贴均摊到当月计时工时，随每天计时一起累计
-    rate += allowance / monthlyHours;
+    rate = Math.max(0, rate + allowance / monthlyHours - amountDeductPerHour);
   }
   jobPayCache.set(cacheKey, rate);
   return rate;
@@ -6305,8 +6312,16 @@ function leavePayRatioOf(record) {
   return pct / 100;
 }
 
-// 请假计薪文案：始终带比例，如「带薪 100%」「带薪 80%」「无薪 0%」
+// 是否为「按金额扣款」的请假记录（旧记录无 deductMode 时按比例处理）
+function leaveIsAmountDeduct(record) {
+  return !!record && record.deductMode === 'amount';
+}
+
+// 请假计薪文案：按比例时带比例，如「带薪 100%」；按金额时显示扣款金额
 function leavePayLabel(record) {
+  if (leaveIsAmountDeduct(record)) {
+    return `按金额扣款 ${formatMoney(Math.max(0, parseFloat(record.deductAmount) || 0))}`;
+  }
   const ratio = leavePayRatioOf(record);
   const pct = Math.round(ratio * 100);
   return `${record && record.paid ? '带薪' : '无薪'} ${pct}%`;
@@ -6368,11 +6383,12 @@ function selectLeaveEditSkipCommute(on) {
   });
 }
 
-// 某月因请假折算掉的工资天数（1 天 = 当月一个工作日）
+// 某月因请假折算掉的工资天数（1 天 = 当月一个工作日）；按金额扣款的记录不计入天数
 function leaveDeductDaysForMonth(cfg, monthKey) {
   let days = 0;
   leaveRecords.forEach(r => {
     if (!r || typeof r.date !== 'string' || r.date.slice(0, 7) !== monthKey) return;
+    if (leaveIsAmountDeduct(r)) return;
     const d = parseDateKey(r.date);
     if (!d) return;
     if ((jobOnDate(d) || cfg) !== cfg) return;
@@ -6381,6 +6397,19 @@ function leaveDeductDaysForMonth(cfg, monthKey) {
     days += leaveRecordDays(r) * (1 - ratio);
   });
   return days;
+}
+
+// 某月按金额扣款的合计金额（元）；从当月固定工资中扣除
+function leaveDeductAmountForMonth(cfg, monthKey) {
+  let amount = 0;
+  leaveRecords.forEach(r => {
+    if (!leaveIsAmountDeduct(r) || typeof r.date !== 'string' || r.date.slice(0, 7) !== monthKey) return;
+    const d = parseDateKey(r.date);
+    if (!d) return;
+    if ((jobOnDate(d) || cfg) !== cfg) return;
+    amount += Math.max(0, parseFloat(r.deductAmount) || 0);
+  });
+  return amount;
 }
 
 // 某月工资系数：1 - 扣薪天数 / 当月工作日数；用于月薪、时薪与逐月个税口径
@@ -6469,6 +6498,18 @@ function selectLeavePaid(paid) {
   }
 }
 
+// 扣款方式：按比例（带薪规则 + 计薪比例）或按金额（直接从固定工资扣固定金额）
+function selectLeaveDeductMode(mode) {
+  leaveDeductMode = mode === 'amount' ? 'amount' : 'ratio';
+  document.querySelectorAll('#leaveDeductMode .seg-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.mode === leaveDeductMode);
+  });
+  const ratioRow = document.getElementById('leaveRatioRow');
+  const amountRow = document.getElementById('leaveDeductAmountRow');
+  if (ratioRow) ratioRow.style.display = leaveDeductMode === 'ratio' ? '' : 'none';
+  if (amountRow) amountRow.style.display = leaveDeductMode === 'amount' ? '' : 'none';
+}
+
 function shiftLeaveMonth(delta) {
   if (!leaveRecordMonth) leaveRecordMonth = currentMonthKey();
   const [y, m] = leaveRecordMonth.split('-').map(Number);
@@ -6493,9 +6534,15 @@ function addLeaveRecord() {
   }
   if (!amount || amount <= 0) { showToast('先填请假时长'); return; }
 
-  // 带薪时读取手动填写的计薪比例，无薪固定为 0
+  // 按金额扣款时直接读取每笔扣款金额，不再使用带薪比例
   let ratio = 0;
-  if (leaveRecPaid) {
+  let deductAmount = 0;
+  if (leaveDeductMode === 'amount') {
+    deductAmount = parseFloat(document.getElementById('leaveDeductAmount').value);
+    if (!(deductAmount > 0)) { showToast('先填扣款金额'); return; }
+    deductAmount = Math.round(deductAmount * 100) / 100;
+  } else if (leaveRecPaid) {
+    // 带薪时读取手动填写的计薪比例，无薪固定为 0
     ratio = parseFloat(document.getElementById('leavePaidRatio').value);
     if (isNaN(ratio)) ratio = defaultLeaveRatioOf(leaveKind);
     ratio = Math.min(100, Math.max(0, ratio));
@@ -6507,8 +6554,10 @@ function addLeaveRecord() {
     kind: leaveKind,
     amount: amount,
     unit: leaveRecUnit,
-    paid: leaveRecPaid,
+    paid: leaveDeductMode === 'amount' ? false : leaveRecPaid,
     ratio: ratio,
+    deductMode: leaveDeductMode,
+    deductAmount: deductAmount,
     skipCommute: leaveSkipCommute,
     ts: Date.now()
   });
@@ -6521,6 +6570,7 @@ function addLeaveRecord() {
   invalidateJobCaches();
   updateAll();
   if (leaveRecUnit !== 'day') document.getElementById('leaveAmount').value = '';
+  if (leaveDeductMode === 'amount') document.getElementById('leaveDeductAmount').value = '';
   showToast(leaveSkipCommute ? '已记下这笔请假，并跳过当天自动通勤' : '已记下这笔请假');
 }
 
@@ -6543,6 +6593,7 @@ async function deleteLeaveRecord(id) {
 // ===== 请假记录编辑 =====
 let leaveEditId = null;
 let leaveEditPaid = false;
+let leaveEditDeductMode = 'ratio';
 let leaveEditSkipCommute = false;
 
 function openLeaveEdit(id) {
@@ -6564,6 +6615,10 @@ function openLeaveEdit(id) {
   // 计薪比例优先取记录上保存的值，旧记录回落到类型默认值
   selectLeaveEditPaid(!!record.paid, true);
   selectLeaveEditSkipCommute(!!record.skipCommute);
+  selectLeaveEditDeductMode(record.deductMode === 'amount' ? 'amount' : 'ratio');
+  document.getElementById('leDeductAmount').value = record.deductMode === 'amount' && record.deductAmount
+    ? record.deductAmount
+    : '';
   const ratioInput = document.getElementById('lePaidRatio');
   const saved = parseFloat(record.ratio);
   ratioInput.value = leaveEditPaid
@@ -6590,6 +6645,18 @@ function selectLeaveEditPaid(paid, keepRatio) {
   input.disabled = !leaveEditPaid;
   if (!leaveEditPaid) input.value = 0;
   else if (!keepRatio) input.value = defaultLeaveRatioOf(document.getElementById('leKind').value);
+}
+
+// 编辑弹窗的扣款方式切换
+function selectLeaveEditDeductMode(mode) {
+  leaveEditDeductMode = mode === 'amount' ? 'amount' : 'ratio';
+  document.querySelectorAll('#leDeductMode .seg-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.mode === leaveEditDeductMode);
+  });
+  const ratioRow = document.getElementById('leRatioRow');
+  const amountRow = document.getElementById('leDeductAmountRow');
+  if (ratioRow) ratioRow.style.display = leaveEditDeductMode === 'ratio' ? '' : 'none';
+  if (amountRow) amountRow.style.display = leaveEditDeductMode === 'amount' ? '' : 'none';
 }
 
 // 切换请假类型时按该类型的默认带薪规则与比例重新预填
@@ -6670,7 +6737,12 @@ function saveLeaveEdit() {
   const rawKind = document.getElementById('leKind').value;
   const kind = LEAVE_KINDS[rawKind] ? rawKind : 'personal';
   let ratio = 0;
-  if (leaveEditPaid) {
+  let deductAmount = 0;
+  if (leaveEditDeductMode === 'amount') {
+    deductAmount = parseFloat(document.getElementById('leDeductAmount').value);
+    if (!(deductAmount > 0)) { showToast('先填扣款金额'); return; }
+    deductAmount = Math.round(deductAmount * 100) / 100;
+  } else if (leaveEditPaid) {
     ratio = parseFloat(document.getElementById('lePaidRatio').value);
     if (isNaN(ratio)) ratio = defaultLeaveRatioOf(kind);
     ratio = Math.min(100, Math.max(0, ratio));
@@ -6681,8 +6753,10 @@ function saveLeaveEdit() {
   record.kind = kind;
   record.unit = unit;
   record.amount = amount;
-  record.paid = leaveEditPaid;
+  record.paid = leaveEditDeductMode === 'amount' ? false : leaveEditPaid;
   record.ratio = ratio;
+  record.deductMode = leaveEditDeductMode;
+  record.deductAmount = deductAmount;
   record.skipCommute = leaveEditSkipCommute;
   saveLeaveRecords();
   syncLeaveCommuteSkips();
@@ -6710,9 +6784,16 @@ function renderLeave() {
   let paidDays = 0;
   let unpaidDays = 0;
   let deductDays = 0;
+  let deductAmount = 0;
   monthRecords.forEach(r => {
     const days = leaveRecordDays(r);
     totalDays += days;
+    if (leaveIsAmountDeduct(r)) {
+      // 按金额扣款不参与带薪比例计算，天数归入无薪，扣款金额单独统计
+      unpaidDays += days;
+      deductAmount += Math.max(0, parseFloat(r.deductAmount) || 0);
+      return;
+    }
     if (leavePayRatioOf(r) > 0) paidDays += days;
     else unpaidDays += days;
     deductDays += days * (1 - leavePayRatioOf(r));
@@ -6725,9 +6806,12 @@ function renderLeave() {
   setText('leaveMonthDays', fmtLeaveDays(totalDays));
   setText('leaveMonthPaid', fmtLeaveDays(paidDays));
   setText('leaveMonthUnpaid', fmtLeaveDays(unpaidDays));
-  // 折算扣减：事假扣满、病假按比例扣、其余带薪假不扣
-  setText('leaveDeductHint', !monthRecords.length ? '' : (deductDays > 0
-    ? `按当前规则折算扣减 ${fmtLeaveDays(deductDays)} 工资`
+  // 扣减提示：分别展示按比例折算扣减的天数与按金额扣除的金额
+  const deductParts = [];
+  if (deductDays > 0) deductParts.push(`按比例折算扣减 ${fmtLeaveDays(deductDays)} 工资`);
+  if (deductAmount > 0) deductParts.push(`按金额扣款 ${formatMoney(deductAmount)}`);
+  setText('leaveDeductHint', !monthRecords.length ? '' : (deductParts.length
+    ? deductParts.join('，')
     : '本月请假均为带薪假，不扣工资'));
 
   const summary = document.getElementById('leaveSummary');
@@ -6775,6 +6859,7 @@ function initLeave() {
   if (endInput) endInput.value = formatDateSlash(fmtDateKey(new Date()));
   selectLeaveKind(leaveKind);
   selectLeaveRecUnit(leaveRecUnit);
+  selectLeaveDeductMode(leaveDeductMode);
   selectLeaveSkipCommute(leaveSkipCommute);
   renderLeave();
 }
