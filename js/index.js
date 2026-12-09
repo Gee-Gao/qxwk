@@ -87,6 +87,7 @@ let paidLeaveStart = null;
 let overtimeRecords = [];  // 加班记录
 let overtimeUnit = 'hour'; // 录入时长单位：hour 小时 / day 天
 let overtimeRateMode = '1.5'; // 录入倍率档位：'1.5' | '2' | '3' | 'custom'
+let overtimePayMode = 'time'; // 录入方式：time 按时长折算 / amount 按金额录入
 let overtimeJobId = 'main'; // 加班记在哪份工作：main 主业 / 副业 id
 let ledgerRecords = [];       // 记账记录
 let ledgerCategories = [];    // 自定义记账项目
@@ -5425,6 +5426,28 @@ function selectOvertimeRate(value) {
   updateOvertimePreview();
 }
 
+// 录入方式：按时长折算，或直接填写这笔加班的金额
+function selectOvertimePayMode(mode) {
+  overtimePayMode = mode === 'amount' ? 'amount' : 'time';
+  document.querySelectorAll('#overtimePayMode .seg-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.mode === overtimePayMode);
+  });
+  applyOvertimePayModeUI();
+  updateOvertimePreview();
+}
+
+// 根据结算方式与录入方式决定显示的输入项：调休隐藏金额相关，按金额时用金额框替代倍率
+function applyOvertimePayModeUI() {
+  const isLeave = (settings.overtimeSettle || DEFAULTS.overtimeSettle) === 'leave';
+  const isAmount = overtimePayMode === 'amount';
+  const payModeGroup = document.getElementById('overtimePayModeGroup');
+  const rateGroup = document.getElementById('overtimeRateGroup');
+  const amountGroup = document.getElementById('overtimeEarnAmountGroup');
+  if (payModeGroup) payModeGroup.style.display = isLeave ? 'none' : '';
+  if (rateGroup) rateGroup.style.display = isLeave || isAmount ? 'none' : '';
+  if (amountGroup) amountGroup.style.display = isLeave || !isAmount ? 'none' : '';
+}
+
 function selectOvertimeUnit(unit) {
   overtimeUnit = unit === 'day' ? 'day' : 'hour';
   const isDay = overtimeUnit === 'day';
@@ -5701,8 +5724,16 @@ function overtimeBaseRate(record, grossOnly) {
   return hourlyRateForDate(record.date, grossOnly);
 }
 
-// 应得加班费 = 小时数 × 该记录所属工作的时薪 × 倍率
+// 是否为「按金额录入」的加班记录（旧记录无 payMode 时按时长 × 时薪 × 倍率折算）
+function overtimeIsAmount(record) {
+  return !!record && record.payMode === 'amount';
+}
+
+// 应得加班费 = 小时数 × 该记录所属工作的时薪 × 倍率；按金额录入时直接取录入金额
 function overtimeEarned(record, hourlyRate) {
+  if (overtimeIsAmount(record)) {
+    return Math.max(0, parseFloat(record.earnAmount) || 0);
+  }
   const rate = Math.max(0, parseFloat(record.rate) || 0);
   const base = typeof hourlyRate === 'number' ? hourlyRate : overtimeBaseRate(record);
   return overtimeHours(record) * base * rate;
@@ -5830,10 +5861,9 @@ function syncOvertimeModeUI() {
   if (desc) {
     desc.textContent = isLeave
       ? '按加班那天填，累计时长用来调休；休掉的部分去「请假」页记调休'
-      : '按加班那天填。倍率选工作日 1.5、休息日 2、法定节假日 3，也可自定义';
+      : '加班工资可按 1.5 / 2 / 3 倍率或自定义倍率折算，也可直接按金额录入';
   }
-  const rateGroup = document.getElementById('overtimeRateGroup');
-  if (rateGroup) rateGroup.style.display = isLeave ? 'none' : '';
+  applyOvertimePayModeUI();
   const previewBox = document.getElementById('overtimePreviewBox');
   if (previewBox) previewBox.style.display = isLeave ? 'none' : '';
 }
@@ -5911,6 +5941,13 @@ function updateOvertimePreview() {
     preview.textContent = '调休';
     return;
   }
+  // 按金额录入：预览直接显示填写的金额，不再按时长折算
+  if (overtimePayMode === 'amount') {
+    const entered = Math.max(0, parseFloat(document.getElementById('overtimeEarnAmount').value) || 0);
+    preview.classList.remove('rate-cols');
+    preview.innerHTML = `${formatMoney(entered)}<span class="rate-badge">录入</span>`;
+    return;
+  }
   const amount = parseFloat(document.getElementById('overtimeAmount').value) || 0;
   const rate = currentOvertimeRate();
   // 按天录入时按开始 / 结束日期之间的自然日天数折算（加班不跳过休息日）
@@ -5953,10 +5990,18 @@ function addOvertime() {
   } else {
     amount = parseFloat(document.getElementById('overtimeAmount').value);
   }
-  const rate = currentOvertimeRate();
+  // 按金额录入：不再读取倍率，直接使用填写的加班金额
+  const isAmountMode = !isLeaveMode && overtimePayMode === 'amount';
+  let earnAmount = 0;
+  if (isAmountMode) {
+    earnAmount = parseFloat(document.getElementById('overtimeEarnAmount').value);
+    if (!(earnAmount > 0)) { showToast('先填加班金额'); return; }
+    earnAmount = Math.round(earnAmount * 100) / 100;
+  }
+  const rate = isAmountMode ? 1 : currentOvertimeRate();
   if (!amount || amount <= 0) { showToast('先填加班时长'); return; }
-  // 调休模式不折算金额，不需要倍率
-  if (!isLeaveMode && (!rate || rate <= 0)) {
+  // 调休模式与按金额录入都不需要倍率
+  if (!isLeaveMode && !isAmountMode && (!rate || rate <= 0)) {
     showToast(overtimeRateMode === 'custom' ? '先填自定义倍率' : '先选加班倍率');
     return;
   }
@@ -5968,6 +6013,8 @@ function addOvertime() {
     amount: amount,
     unit: overtimeUnit,
     rate: rate || 1,
+    payMode: isAmountMode ? 'amount' : 'time',
+    earnAmount: earnAmount,
     settle: isLeaveMode ? 'leave' : 'money',
     // 记录归属：副业保存领取时薪与每日工时快照，副业删除后仍可正确折算
     jobId: side ? side.id : 'main',
@@ -5982,6 +6029,7 @@ function addOvertime() {
   if (overtimeUnit !== 'day') document.getElementById('overtimeAmount').value = '';
   // 预设档位保留选择，方便连着记几笔；自定义则清空输入框
   if (overtimeRateMode === 'custom') document.getElementById('overtimeRate').value = '';
+  if (isAmountMode) document.getElementById('overtimeEarnAmount').value = '';
   updateOvertimePreview();
   showToast('已记下这笔加班');
 }
@@ -6002,6 +6050,7 @@ async function deleteOvertime(idx) {
 
 // ===== 加班记录编辑 =====
 let overtimeEditIdx = null;
+let overtimeEditPayMode = 'time';
 
 // 该日期所属工作的每日工时（小时）；副业记录按副业上下班时间折算
 function overtimeDailyHours(dateKey, record) {
@@ -6021,11 +6070,10 @@ function openOvertimeEdit(idx) {
   document.getElementById('oeDate').value = formatDateSlash(record.date);
   document.getElementById('oeEndDate').value = record.endDate ? formatDateSlash(record.endDate) : '';
   document.getElementById('oeAmount').value = record.amount;
-  // 调休口径只累计时长，不涉及倍率
-  const rateField = document.getElementById('oeRateField');
-  if (rateField) rateField.style.display = overtimeSettleOf(record) === 'leave' ? 'none' : '';
   const rateInput = document.getElementById('oeRate');
   if (rateInput) rateInput.value = record.rate || 1;
+  selectOvertimeEditPayMode(overtimeIsAmount(record) ? 'amount' : 'time');
+  document.getElementById('oeEarnAmount').value = overtimeIsAmount(record) ? (record.earnAmount || '') : '';
   setOvertimeEditUnit(record.unit === 'day' ? 'day' : 'hour', true);
 
   overlay.classList.add('show');
@@ -6036,6 +6084,28 @@ function closeOvertimeEdit() {
   const overlay = document.getElementById('overtimeEditModal');
   if (overlay) overlay.classList.remove('show');
   overtimeEditIdx = null;
+}
+
+// 编辑弹窗切换录入方式：按时长（倍率）/ 按金额
+function selectOvertimeEditPayMode(mode) {
+  overtimeEditPayMode = mode === 'amount' ? 'amount' : 'time';
+  document.querySelectorAll('#oePayMode .seg-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.mode === overtimeEditPayMode);
+  });
+  applyOvertimeEditPayModeUI();
+}
+
+// 编辑弹窗根据记录结算方式与录入方式决定显示倍率还是金额
+function applyOvertimeEditPayModeUI() {
+  const record = overtimeEditIdx !== null ? overtimeRecords[overtimeEditIdx] : null;
+  const isLeave = !!record && overtimeSettleOf(record) === 'leave';
+  const isAmount = overtimeEditPayMode === 'amount';
+  const payModeGroup = document.getElementById('oePayModeGroup');
+  const rateField = document.getElementById('oeRateField');
+  const amountField = document.getElementById('oeEarnAmountField');
+  if (payModeGroup) payModeGroup.style.display = isLeave ? 'none' : '';
+  if (rateField) rateField.style.display = isLeave || isAmount ? 'none' : '';
+  if (amountField) amountField.style.display = isLeave || !isAmount ? 'none' : '';
 }
 
 // 按单位切换编辑框的可见输入项与标签
@@ -6113,7 +6183,15 @@ function saveOvertimeEdit() {
   }
 
   let rate = record.rate || 1;
-  if (overtimeSettleOf(record) === 'money') {
+  let earnAmount = 0;
+  // 按金额录入：直接使用填写的金额，不再校验倍率
+  const isAmountMode = overtimeSettleOf(record) === 'money' && overtimeEditPayMode === 'amount';
+  if (isAmountMode) {
+    earnAmount = parseFloat(document.getElementById('oeEarnAmount').value);
+    if (!(earnAmount > 0)) { showToast('先填加班金额'); return; }
+    earnAmount = Math.round(earnAmount * 100) / 100;
+    rate = 1;
+  } else if (overtimeSettleOf(record) === 'money') {
     rate = parseFloat(document.getElementById('oeRate').value);
     if (!rate || rate <= 0) { showToast('先填薪资倍率'); return; }
   }
@@ -6123,6 +6201,8 @@ function saveOvertimeEdit() {
   record.unit = unit;
   record.amount = amount;
   record.rate = rate;
+  record.payMode = isAmountMode ? 'amount' : 'time';
+  record.earnAmount = earnAmount;
   saveOvertime();
   renderOvertime();
   updateAll();
@@ -6231,7 +6311,9 @@ function renderOvertime() {
     const hoursText = formatHours(overtimeHours(r));
     const sideRecord = isSideOvertime(r);
     const jobPrefix = (sideJobs.length > 0 || sideRecord) ? `${overtimeJobLabel(r)} · ` : '';
-    let meta = isLeave ? `${jobPrefix}${duration}` : `${jobPrefix}${duration} · ${r.rate} 倍`;
+    let meta = isLeave
+      ? `${jobPrefix}${duration}`
+      : (overtimeIsAmount(r) ? `${jobPrefix}${duration} · 按金额` : `${jobPrefix}${duration} · ${r.rate} 倍`);
     // 按天录入且跨多天时展示起止日期
     const dateText = r.unit === 'day' && r.endDate && r.endDate !== r.date
       ? `${formatOvertimeDate(r.date)} ~ ${formatOvertimeDate(r.endDate)}`
@@ -6243,6 +6325,14 @@ function renderOvertime() {
       // 天数为主，折算小时为辅
       if (r.unit === 'day') {
         amountHtml = `<span>${r.amount} 天</span><span class="stack-sub">+${hoursText}</span>`;
+        stacked = true;
+        meta = jobPrefix ? jobPrefix.slice(0, -3) : '';
+      }
+    } else if (overtimeIsAmount(r)) {
+      // 按金额录入：展示录入金额，不区分税前 / 税后
+      amountHtml = `<span class="overtime-basis">录入</span>${formatMoney(overtimeEarned(r))}`;
+      if (r.unit === 'day') {
+        amountHtml = `<div>${amountHtml}</div><span class="stack-sub">${r.amount} 天</span>`;
         stacked = true;
         meta = jobPrefix ? jobPrefix.slice(0, -3) : '';
       }
@@ -6282,6 +6372,7 @@ function initOvertime() {
   const endInput = document.getElementById('overtimeEndDate');
   if (endInput) endInput.value = formatDateSlash(fmtDateKey(new Date()));
   syncOvertimeModeUI();
+  selectOvertimePayMode(overtimePayMode);
   renderOvertime();
   updateOvertimePreview();
 }

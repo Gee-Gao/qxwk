@@ -334,7 +334,14 @@
             <select id="overtimeJobPicker" onchange="selectOvertimeJob(this.value)"></select>
           </div>
         </div>
-        <div class="cost-fields" style="grid-template-columns:1fr">
+        <div class="cost-fields">
+          <div class="field-group" id="overtimePayModeGroup">
+            <label>金额计算</label>
+            <div class="seg-control" id="overtimePayMode">
+              <button type="button" class="seg-btn active" data-mode="time" onclick="selectOvertimePayMode('time')">按倍率</button>
+              <button type="button" class="seg-btn" data-mode="amount" onclick="selectOvertimePayMode('amount')">按金额</button>
+            </div>
+          </div>
           <div class="field-group">
             <label>时长单位</label>
             <div class="seg-control" id="overtimeUnit">
@@ -364,6 +371,13 @@
               <button type="button" class="seg-btn" data-rate="custom" onclick="selectOvertimeRate('custom')">自定义</button>
             </div>
             <input type="number" id="overtimeRate" min="0" step="0.1" placeholder="输入倍率" style="display:none" oninput="updateOvertimePreview()">
+          </div>
+        </div>
+        <div class="cost-fields" id="overtimeEarnAmountGroup" style="grid-template-columns:1fr; display:none">
+          <div class="field-group">
+            <label>加班金额（元）</label>
+            <input type="number" id="overtimeEarnAmount" min="0" step="0.01" placeholder="这笔加班一共给多少钱" oninput="updateOvertimePreview()">
+            <div class="field-hint">按金额录入时直接记录金额，不再按时长 × 时薪 × 倍率折算</div>
           </div>
         </div>
         <div class="cost-result" id="overtimePreviewBox">
@@ -1098,7 +1112,14 @@
     <div class="modal">
       <h3><span>修改加班记录</span> <button class="close" onclick="closeOvertimeEdit()">×</button></h3>
 
-      <div class="cost-fields" style="grid-template-columns:1fr">
+      <div class="cost-fields">
+        <div class="field-group" id="oePayModeGroup">
+          <label>金额计算</label>
+          <div class="seg-control" id="oePayMode">
+            <button type="button" class="seg-btn active" data-mode="time" onclick="selectOvertimeEditPayMode('time')">按倍率</button>
+            <button type="button" class="seg-btn" data-mode="amount" onclick="selectOvertimeEditPayMode('amount')">按金额</button>
+          </div>
+        </div>
         <div class="field-group">
           <label>时长单位</label>
           <div class="seg-control" id="oeUnit">
@@ -1123,6 +1144,12 @@
       <div class="field-group" id="oeRateField">
         <label>薪资倍率</label>
         <input type="number" id="oeRate" min="0" step="0.1">
+      </div>
+
+      <div class="field-group" id="oeEarnAmountField" style="display:none">
+        <label>加班金额（元）</label>
+        <input type="number" id="oeEarnAmount" min="0" step="0.01" placeholder="这笔加班一共给多少钱">
+        <div class="field-hint">按金额录入时直接记录金额，不再按时长 × 时薪 × 倍率折算</div>
       </div>
 
       <div class="btn-row">
