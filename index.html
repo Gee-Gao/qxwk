@@ -20,7 +20,7 @@
 
 <link rel="stylesheet" href="css/index.css">
 
-</head>
+ </head>
 <body>
 <div id="app">
   <!-- 计时主界面 -->
@@ -342,7 +342,7 @@
               <button type="button" class="seg-btn" data-mode="amount" onclick="selectOvertimePayMode('amount')">按金额</button>
             </div>
           </div>
-          <div class="field-group">
+          <div class="field-group" id="overtimeUnitGroup">
             <label>时长单位</label>
             <div class="seg-control" id="overtimeUnit">
               <button type="button" class="seg-btn active" data-unit="hour" onclick="selectOvertimeUnit('hour')">小时</button>
@@ -1120,7 +1120,7 @@
             <button type="button" class="seg-btn" data-mode="amount" onclick="selectOvertimeEditPayMode('amount')">按金额</button>
           </div>
         </div>
-        <div class="field-group">
+        <div class="field-group" id="oeUnitGroup">
           <label>时长单位</label>
           <div class="seg-control" id="oeUnit">
             <button type="button" class="seg-btn active" data-unit="hour" onclick="selectOvertimeEditUnit('hour')">小时</button>

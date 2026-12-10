@@ -3229,6 +3229,9 @@ function buildMonthlySchedule(o, job, year) {
   const rows = [];
   let cumTaxable = 0;
   let prevTax = 0;
+  // 不含补贴的累计应纳税额与已预扣个税：加班费只按实际上班工资折算，补贴不参与
+  let cumTaxableBase = 0;
+  let prevTaxBase = 0;
   for (let m = startMonth; m < 12; m++) {
     const monthStart = new Date(year, m, 1);
     const monthEnd = new Date(year, m + 1, 0);
@@ -3276,10 +3279,16 @@ function buildMonthlySchedule(o, job, year) {
     const cumTax = calcIIT(cumTaxable);
     const tax = Math.max(0, cumTax - prevTax);
     prevTax = cumTax;
+    // 仅工资口径的个税与到手：去掉补贴后单独累计，供加班费基准时薪使用
+    cumTaxableBase += basePay - ins.insurance - special - IIT_THRESHOLD_MONTHLY;
+    const cumTaxBase = calcIIT(cumTaxableBase);
+    const taxBase = Math.max(0, cumTaxBase - prevTaxBase);
+    prevTaxBase = cumTaxBase;
     rows.push({
       month: m, probation, gross, allowance, taxableAllowance,
       social: ins.social, fund: ins.fund, insurance: ins.insurance,
-      tax, cumTax, net: gross - ins.insurance - tax
+      tax, cumTax, net: gross - ins.insurance - tax,
+      baseNet: Math.max(0, basePay - ins.insurance - taxBase)
     });
   }
   return rows;
@@ -5441,9 +5450,12 @@ function applyOvertimePayModeUI() {
   const isLeave = (settings.overtimeSettle || DEFAULTS.overtimeSettle) === 'leave';
   const isAmount = overtimePayMode === 'amount';
   const payModeGroup = document.getElementById('overtimePayModeGroup');
+  const unitGroup = document.getElementById('overtimeUnitGroup');
   const rateGroup = document.getElementById('overtimeRateGroup');
   const amountGroup = document.getElementById('overtimeEarnAmountGroup');
   if (payModeGroup) payModeGroup.style.display = isLeave ? 'none' : '';
+  // 调休隐藏了「金额计算」后，时长单位占满整行，避免右侧留空
+  if (unitGroup) unitGroup.style.gridColumn = isLeave ? '1 / -1' : '';
   if (rateGroup) rateGroup.style.display = isLeave || isAmount ? 'none' : '';
   if (amountGroup) amountGroup.style.display = isLeave || !isAmount ? 'none' : '';
 }
@@ -5714,14 +5726,57 @@ function overtimeHours(record) {
   return amount * getDailyHours(job || settings, d || undefined);
 }
 
-// 加班记录的基准时薪：副业取到手时薪，主业按当天所属工作与税前 / 税后口径
+// 加班费基准时薪：只看实际上班工资，不含补贴，也不把通勤时长摊进分母
+// grossOnly 省略时跟随设置的税前 / 税后口径
+function overtimeHourlyRateAt(dateKey, grossOnly) {
+  const d = parseDateKey(dateKey) || new Date();
+  const gross = typeof grossOnly === 'boolean'
+    ? grossOnly
+    : (settings.salaryMode || DEFAULTS.salaryMode) === 'gross';
+  return overtimeHourlyRateOfJob(jobOnDate(d) || settings, d, gross);
+}
+
+function overtimeHourlyRateOfJob(job, date, gross) {
+  const cfg = job || settings;
+  const y = date.getFullYear();
+  const m = date.getMonth();
+  // 分母只算实际工作时长，通勤不计入；固定月薪按当月工作日数折算，累计工时沿用设置里的月工作天数
+  const hourlyMode = salaryRecordAt(cfg, date).calcMode === 'hourly';
+  const workDays = hourlyMode
+    ? Math.max(1, parseFloat(cfg.workDaysPerMonth) || DEFAULTS.workDaysPerMonth)
+    : countWorkdaysInMonthFor(y, m, cfg);
+  const monthlyHours = workDays * getAvgDailyHours(cfg);
+  if (!(monthlyHours > 0)) return 0;
+
+  const cacheKey = `${jobKeyOf(cfg)}|overtime|${y}-${m}|${gross ? 1 : 0}`;
+  if (jobPayCache.has(cacheKey)) return jobPayCache.get(cacheKey);
+
+  const monthStart = new Date(y, m, 1);
+  const allowance = allowanceTotalOfMonth(monthKeyOf(monthStart), cfg);
+  let monthlyPay;
+  if (gross) {
+    // 税前口径：当月工资（含试用期 / 请假折算）减去补贴
+    monthlyPay = getMonthlyPayForMonth(monthStart, cfg, true) - allowance;
+  } else {
+    // 税后口径：取逐月明细里仅工资部分的到手（已单独扣除个税）
+    const row = monthlyScheduleRow(cfg, y, m);
+    monthlyPay = row && typeof row.baseNet === 'number'
+      ? row.baseNet
+      : getMonthlyPayForMonth(monthStart, cfg, false) - allowance;
+  }
+  const rate = Math.max(0, monthlyPay) / monthlyHours;
+  jobPayCache.set(cacheKey, rate);
+  return rate;
+}
+
+// 加班记录的基准时薪：副业取到手时薪，主业按当天所属工作的实际工资时薪
 function overtimeBaseRate(record, grossOnly) {
   if (isSideOvertime(record)) {
     const job = sideJobs.find(j => j.id === record.jobId);
     const rate = job ? parseFloat(job.hourlyRate) : parseFloat(record.jobRate);
     return Math.max(0, rate || 0);
   }
-  return hourlyRateForDate(record.date, grossOnly);
+  return overtimeHourlyRateAt(record.date, grossOnly);
 }
 
 // 是否为「按金额录入」的加班记录（旧记录无 payMode 时按时长 × 时薪 × 倍率折算）
@@ -5954,7 +6009,9 @@ function updateOvertimePreview() {
   const hours = overtimeUnit === 'day' ? overtimeRangeHours() : amount;
   const side = overtimeSelectedSideJob();
   // 副业按到手时薪折算，不区分税前 / 税后
-  const net = hours * (side ? Math.max(0, parseFloat(side.hourlyRate) || 0) : getHourlyRate()) * rate;
+  const todayKey = fmtDateKey(new Date());
+  const hourly = side ? Math.max(0, parseFloat(side.hourlyRate) || 0) : overtimeHourlyRateAt(todayKey);
+  const net = hours * hourly * rate;
   if (side) {
     preview.classList.remove('rate-cols');
     preview.innerHTML = `${formatMoney(net)}<span class="rate-badge">到手</span>`;
@@ -5963,7 +6020,7 @@ function updateOvertimePreview() {
 
   // 对比口径：税前、税后都算出来并排展示
   if ((settings.salaryMode || DEFAULTS.salaryMode) === 'compare') {
-    const gross = hours * getGrossHourlyRate() * rate;
+    const gross = hours * overtimeHourlyRateAt(todayKey, true) * rate;
     preview.innerHTML =
       `<div class="rate-col"><span class="rate-val">${formatMoney(gross)}</span><span class="rate-badge">税前</span></div>` +
       `<div class="rate-col"><span class="rate-val">${formatMoney(net)}</span><span class="rate-badge">税后</span></div>`;
@@ -6101,9 +6158,12 @@ function applyOvertimeEditPayModeUI() {
   const isLeave = !!record && overtimeSettleOf(record) === 'leave';
   const isAmount = overtimeEditPayMode === 'amount';
   const payModeGroup = document.getElementById('oePayModeGroup');
+  const unitGroup = document.getElementById('oeUnitGroup');
   const rateField = document.getElementById('oeRateField');
   const amountField = document.getElementById('oeEarnAmountField');
   if (payModeGroup) payModeGroup.style.display = isLeave ? 'none' : '';
+  // 调休隐藏了「金额计算」后，时长单位占满整行
+  if (unitGroup) unitGroup.style.gridColumn = isLeave ? '1 / -1' : '';
   if (rateField) rateField.style.display = isLeave || isAmount ? 'none' : '';
   if (amountField) amountField.style.display = isLeave || !isAmount ? 'none' : '';
 }
@@ -6324,8 +6384,12 @@ function renderOvertime() {
     if (isLeave) {
       // 天数为主，折算小时为辅
       if (r.unit === 'day') {
-        amountHtml = `<span>${r.amount} 天</span><span class="stack-sub">+${hoursText}</span>`;
+        amountHtml = `<span>${r.amount} 天</span><span class="stack-sub">${hoursText}</span>`;
         stacked = true;
+        meta = jobPrefix ? jobPrefix.slice(0, -3) : '';
+      } else {
+        amountHtml = hoursText;
+        // 右侧已展示小时数，左侧不再重复
         meta = jobPrefix ? jobPrefix.slice(0, -3) : '';
       }
     } else if (overtimeIsAmount(r)) {
