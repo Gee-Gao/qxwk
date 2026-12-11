@@ -3754,9 +3754,12 @@ const RATE_API = 'https://open.er-api.com/v6/latest/CNY';
 const RATE_CACHE_KEY = 'qianxwk_fx_rates';
 
 let fxRates = { ...FALLBACK_RATES }; // 运行时汇率表
-let fxRateDate = '';                 // 汇率日期；为空表示用的是内置兜底汇率
-let fxDay = fmtDateKey(new Date());  // 上次检查汇率的自然日，用于跨天自动刷新
+let fxRateDate = '';                 // 汇率日期（本地日期）；为空表示用的是内置兜底汇率
+let fxLastAttempt = 0;               // 上次联网尝试汇率的时间，失败或上游未发布时用于 30 分钟退避
 let fxMonthKey = currentMonthKey();  // 上次检查自定义工作日弹窗的月份，用于每月自动弹窗
+
+// 汇率不是今天时最多每 30 分钟重试一次：上游每天只发布一次，且发布时间不固定
+const RATE_RETRY_MS = 30 * 60 * 1000;
 
 function currencyOf(code) {
   return CURRENCIES.find(c => c.code === code) || CURRENCIES[0];
@@ -3767,23 +3770,29 @@ function rateOf(code) {
   return typeof r === 'number' && r > 0 ? r : (FALLBACK_RATES[code] || 1);
 }
 
-// 读取本地缓存汇率：只要存在就载入「最近一次成功的汇率」，
-// 联网失败时继续沿用；返回是否为「今天」写的新鲜缓存（当天已拉取过则无需再联网）
+// 读取本地缓存汇率：只要存在就载入「最近一次成功的汇率」，联网失败时继续沿用
 function loadRateCache() {
   try {
     const raw = JSON.parse(localStorage.getItem(RATE_CACHE_KEY));
-    if (!raw || !raw.rates) return false;
+    if (!raw || !raw.rates) return;
     fxRates = { ...FALLBACK_RATES, ...raw.rates };
     fxRateDate = raw.date || '';
-    return raw.day === fmtDateKey(new Date());
-  } catch (e) { return false; }
+    fxLastAttempt = Number(raw.ts) || 0;
+  } catch (e) { /* 缓存损坏时继续用内置汇率 */ }
 }
 
-// 联网刷新汇率：成功后写入缓存并刷新界面；失败则保留最近一次成功的汇率（无缓存时用内置汇率）
+// 是否需要联网取汇率：缓存里的汇率不是今天的，且距上次尝试已满 30 分钟
+function ratesNeedRefresh() {
+  return fxRateDate !== fmtDateKey(new Date()) && Date.now() - fxLastAttempt >= RATE_RETRY_MS;
+}
+
+// 联网刷新汇率：只有缓存不是今天时才请求，成功后写入缓存并刷新界面；
+// 失败或上游还没发布今天的汇率时保留现有汇率，30 分钟后再试
 async function refreshRates() {
-  if (loadRateCache()) { updateForeignHint(); updateTimer(); return; }
+  if (!ratesNeedRefresh()) { updateForeignHint(); updateTimer(); return; }
+  fxLastAttempt = Date.now();
   try {
-    const res = await fetch(RATE_API);
+    const res = await fetch(RATE_API, { cache: 'no-store' }); // 绕开接口自身的 HTTP 缓存
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const json = await res.json();
     const rates = json && json.rates;
@@ -3794,14 +3803,16 @@ async function refreshRates() {
       if (typeof v === 'number' && v > 0) merged[c.code] = v;
     });
     fxRates = merged;
-    // 接口返回的汇率更新时间取不到时记为今天
+    // 取上游发布日并按本地日期记，和「今天」用同一口径比较；取不到时记为今天
     const updated = json.time_last_update_utc;
-    fxRateDate = updated ? new Date(updated).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);
-    try {
-      // 记录抓取当天，用于判断缓存是否跨天过期
-      localStorage.setItem(RATE_CACHE_KEY, JSON.stringify({ day: fmtDateKey(new Date()), date: fxRateDate, rates: merged }));
-    } catch (e) { /* 缓存写入失败不影响使用 */ }
+    fxRateDate = updated ? fmtDateKey(new Date(updated)) : fmtDateKey(new Date());
   } catch (e) { /* 联网失败：沿用 loadRateCache 载入的上次成功汇率 */ }
+  try {
+    // 记录本次尝试时间：上游当天还没发布时，下次尝试要等满 30 分钟
+    localStorage.setItem(RATE_CACHE_KEY, JSON.stringify({
+      date: fxRateDate, ts: fxLastAttempt, rates: fxRates
+    }));
+  } catch (e) { /* 缓存写入失败不影响使用 */ }
   updateForeignHint();
   updateTimer();
 }
@@ -11601,7 +11612,8 @@ initShareOptionDrag();
 initShareImageViewer();
 updateAll();
 refreshHolidays(); // 异步联网更新节假日，不阻塞首屏渲染
-refreshRates();    // 异步联网更新外币汇率，不阻塞首屏渲染
+loadRateCache();   // 先载入上次成功的汇率，首屏即可显示
+refreshRates();    // 缓存里的汇率不是今天的才联网更新，不阻塞首屏渲染
 maybePromptCustomWorkday(); // 自定义模式下每月首次打开时弹窗确认
 
 if (isFirstRun) switchScreen('settings');
@@ -11617,9 +11629,9 @@ if (salaryField) salaryField.addEventListener('input', () => { salaryInputTouche
 
 // 每秒定时刷新：跨天/跨月检查与界面计时更新
 setInterval(() => {
-  // 跨过零点后自动重新拉取汇率，避免应用长期开着仍沿用昨天的汇率
+  // 汇率不是今天的就按 30 分钟间隔重试：跨天或上游延迟发布当天汇率都能自动追上
   const today = fmtDateKey(new Date());
-  if (today !== fxDay) { fxDay = today; refreshRates(); }
+  if (ratesNeedRefresh()) refreshRates();
   // 跨月后重新检查：自定义模式每月自动弹窗一次
   const monthKey = today.slice(0, 7);
   if (monthKey !== fxMonthKey) { fxMonthKey = monthKey; maybePromptCustomWorkday(); }
