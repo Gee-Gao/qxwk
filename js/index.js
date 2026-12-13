@@ -5062,8 +5062,8 @@ function renderHourlyTrend() {
   const grid = gridVals.map((v, i) => {
     const y = yOf(v);
     return `<line x1="${padL}" y1="${y.toFixed(2)}" x2="${W - padR}" y2="${y.toFixed(2)}"`
-      + ` stroke="#262626" stroke-width="1"${i === 2 ? '' : ' stroke-dasharray="3 3"'}/>`
-      + `<text x="${padL - 6}" y="${(y + 3).toFixed(2)}" text-anchor="end" font-size="9" fill="#666">${axisMoney(v)}</text>`;
+      + ` style="stroke:var(--line-soft)" stroke-width="1"${i === 2 ? '' : ' stroke-dasharray="3 3"'}/>`
+      + `<text x="${padL - 6}" y="${(y + 3).toFixed(2)}" text-anchor="end" font-size="9" style="fill:var(--text-faint)">${axisMoney(v)}</text>`;
   }).join('');
 
   const pts = data.map((p, i) => [xOf(i), yOf(p.hourly)]);
@@ -5081,8 +5081,7 @@ function renderHourlyTrend() {
       : `${p.year} 年 ${p.month + 1} 月 · ${p.workDays} 个工作日 · ${formatMoney(p.hourly)}/小时`;
     const highlight = isLast && !isGap;
     return `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${highlight ? 4 : 2.5}"`
-      + ` fill="${isGap ? '#1a1a1a' : (highlight ? '#c8ff00' : '#0f0f0f')}"`
-      + ` stroke="${isGap ? '#555' : '#c8ff00'}" stroke-width="${highlight ? 0 : 1.6}">`
+      + ` style="fill:${isGap ? 'var(--surface-1)' : (highlight ? 'var(--accent)' : 'var(--bg)')};stroke:${isGap ? 'var(--text-muted)' : 'var(--accent)'}" stroke-width="${highlight ? 0 : 1.6}">`
       + `<title>${tip}</title></circle>`;
   }).join('');
 
@@ -5091,7 +5090,7 @@ function renderHourlyTrend() {
     const show = data.length <= 9 || i === 0 || i === data.length - 1
       || (i % 2 === 0 && data.length - 1 - i >= 2);
     if (!show) return '';
-    return `<text x="${xOf(i).toFixed(2)}" y="${H - 6}" text-anchor="middle" font-size="9" fill="#777">`
+    return `<text x="${xOf(i).toFixed(2)}" y="${H - 6}" text-anchor="middle" font-size="9" style="fill:var(--text-faint)">`
       + `${p.month + 1}月</text>`;
   }).join('');
 
@@ -5103,7 +5102,7 @@ function renderHourlyTrend() {
     + '</linearGradient></defs>'
     + grid
     + `<path d="${areaD}" fill="url(#hourlyTrendFill)"/>`
-    + `<path d="${lineD}" fill="none" stroke="#c8ff00" stroke-width="1.8"`
+    + `<path d="${lineD}" style="stroke:var(--accent)" fill="none" stroke-width="1.8"`
     + ' stroke-linecap="round" stroke-linejoin="round"/>'
     + dots
     + labels
@@ -10062,6 +10061,10 @@ function drawShareQr(ctx, x, y, size) {
   shareRoundRect(ctx, x, y, size, size, 20);
   ctx.fillStyle = '#fff';
   ctx.fill();
+  // 浅色主题下白卡片与页面底色接近，补一圈描边保证边界清晰
+  ctx.strokeStyle = SHARE_C.line;
+  ctx.lineWidth = 2;
+  ctx.stroke();
 
   const qr = getShareQr();
   const totalModules = qr.size + 8;
@@ -10190,18 +10193,89 @@ function getShareData() {
   };
 }
 
+// 分享图配色：跟随应用当前的深色 / 浅色主题
+let SHARE_C = null;
+function shareColors() {
+  if (currentTheme() === 'light') {
+    return {
+      bg: '#f4f4f0',
+      glow: 'rgba(154, 190, 0, .10)',
+      brand: '#1b1b17',
+      card: '#ffffff',
+      cardSoft: '#fafaf7',
+      track: '#e8e8e1',
+      line: '#e2e2db',
+      lineSoft: '#e9e9e2',
+      text: '#1b1b17',
+      textStrong: '#3a3a34',
+      textDim: '#6f6f67',
+      textFaint: '#8a8a81',
+      textMuted: '#a6a69c',
+      accent: '#c8ff00',
+      accentInk: '#5f8000',
+      violet: '#5d3fae',
+      onAccent: '#000',
+      onViolet: '#ffffff',
+      accentBorderSoft: 'rgba(200, 255, 0, .55)',
+      accentTint: 'rgba(200, 255, 0, .30)',
+      accentBorder: 'rgba(200, 255, 0, .60)',
+      tileOffBg: '#f5f5f1',
+      tileOffLine: '#e5e5de',
+      tileOffText: '#a6a69c',
+      compareBg: '#e9e1fa',
+      compareBorder: '#b6a3ec',
+      labelOnCard: 'rgba(0, 0, 0, .62)',
+      subOnCard: 'rgba(0, 0, 0, .55)',
+      statusBlue: '#2a7fd4',
+      statusRed: '#d13c3c'
+    };
+  }
+  return {
+    bg: '#0f0f0f',
+    glow: 'rgba(200, 255, 0, .13)',
+    brand: '#ffffff',
+    card: '#171717',
+    cardSoft: '#1e1e1e',
+    track: '#262626',
+    line: '#222',
+    lineSoft: '#262626',
+    text: '#ffffff',
+    textStrong: '#dddddd',
+    textDim: '#999999',
+    textFaint: '#777777',
+    textMuted: '#555555',
+    accent: '#c8ff00',
+    accentInk: '#c8ff00',
+    violet: '#a78bfa',
+    onAccent: '#000',
+    onViolet: '#000000',
+    accentBorderSoft: 'rgba(200, 255, 0, .35)',
+    accentTint: 'rgba(200, 255, 0, .13)',
+    accentBorder: 'rgba(200, 255, 0, .55)',
+    tileOffBg: '#101010',
+    tileOffLine: '#242424',
+    tileOffText: '#6f6f6f',
+    compareBg: '#1e1830',
+    compareBorder: '#463469',
+    labelOnCard: 'rgba(255, 255, 255, .7)',
+    subOnCard: 'rgba(255, 255, 255, .55)',
+    statusBlue: '#4da3ff',
+    statusRed: '#ff6b6b'
+  };
+}
+
 // 分享图里的分区统计卡：左侧标题、右上角说明、下方若干列
 function drawShareStatCard(ctx, x, y, w, h, title, note, cols, badge) {
   shareRoundRect(ctx, x, y, w, h, 24);
-  ctx.fillStyle = '#171717';
+  ctx.fillStyle = SHARE_C.card;
   ctx.fill();
-  ctx.strokeStyle = '#262626';
+  ctx.strokeStyle = SHARE_C.lineSoft;
   ctx.lineWidth = 2;
   ctx.stroke();
 
   ctx.textAlign = 'left';
   ctx.font = `600 28px ${SHARE_FONT}`;
-  ctx.fillStyle = '#ddd';
+  ctx.fillStyle = SHARE_C.textStrong;
   ctx.fillText(title, x + 32, y + 52);
 
   // 工资口径徽章固定在右上角，与统计页卡片一致
@@ -10215,7 +10289,7 @@ function drawShareStatCard(ctx, x, y, w, h, title, note, cols, badge) {
   if (note) {
     ctx.textAlign = 'right';
     ctx.font = `400 22px ${SHARE_FONT}`;
-    ctx.fillStyle = '#777';
+    ctx.fillStyle = SHARE_C.textFaint;
     ctx.fillText(note, noteRight, y + 52);
     ctx.textAlign = 'left';
   }
@@ -10228,14 +10302,14 @@ function drawShareStatCard(ctx, x, y, w, h, title, note, cols, badge) {
   cols.forEach((col, i) => {
     const cx = x + inner + i * colW;
     ctx.font = `400 ${labelSize}px ${SHARE_FONT}`;
-    ctx.fillStyle = '#999';
+    ctx.fillStyle = SHARE_C.textDim;
     ctx.fillText(col.label, cx, y + h * 0.49);
     ctx.font = `700 ${valueSize}px ${SHARE_FONT}`;
-    ctx.fillStyle = col.color || '#c8ff00';
+    ctx.fillStyle = col.color || SHARE_C.accentInk;
     ctx.fillText(col.value, cx, y + h * 0.74);
     if (col.sub) {
       ctx.font = `400 20px ${SHARE_FONT}`;
-      ctx.fillStyle = '#777';
+      ctx.fillStyle = SHARE_C.textFaint;
       ctx.fillText(col.sub, cx, y + h * 0.895);
     }
   });
@@ -10265,9 +10339,9 @@ function drawShareTaxTag(ctx, x, y, text, tone) {
   ctx.font = `600 24px ${SHARE_FONT}`;
   const w = ctx.measureText(text).width + 28;
   shareRoundRect(ctx, x, y, w, h, h / 2);
-  ctx.fillStyle = violet ? '#a78bfa' : '#c8ff00';
+  ctx.fillStyle = violet ? SHARE_C.violet : SHARE_C.accent;
   ctx.fill();
-  ctx.fillStyle = '#0f0f0f';
+  ctx.fillStyle = violet ? SHARE_C.onViolet : SHARE_C.onAccent;
   ctx.textAlign = 'center';
   ctx.fillText(text, x + w / 2, y + h / 2 + 8);
   ctx.textAlign = 'left';
@@ -10277,12 +10351,12 @@ function drawShareTaxTag(ctx, x, y, text, tone) {
 // 分享图里的薪资卡：与计时页卡片同构，右上角口径标注 + 金额 + 辅助行
 function drawShareSalaryCard(ctx, x, y, w, h, card) {
   const themes = {
-    // 主色主题：今日已赚用荧光绿底，本月已赚用黑底描主色边
-    green: { bg: '#c8ff00', border: null, text: '#000', label: 'rgba(0, 0, 0, .7)', note: '#000', sub: 'rgba(0, 0, 0, .6)' },
-    net: { bg: '#1e1e1e', border: 'rgba(200, 255, 0, .35)', text: '#fff', label: '#999', note: '#fff', sub: '#888' },
-    // 对照主题：税后两卡用紫色底 / 黑底描紫边
-    compare: { bg: '#1e1830', border: '#463469', text: '#fff', label: 'rgba(255, 255, 255, .7)', note: '#a78bfa', sub: 'rgba(255, 255, 255, .55)' },
-    flat: { bg: '#1e1e1e', border: 'rgba(167, 139, 250, .35)', text: '#fff', label: 'rgba(255, 255, 255, .7)', note: '#fff', sub: 'rgba(255, 255, 255, .55)' }
+    // 主色主题：今日已赚用荧光绿底，本月已赚用浅色底描主色边
+    green: { bg: SHARE_C.accent, border: null, text: '#000', label: 'rgba(0, 0, 0, .7)', note: '#000', sub: 'rgba(0, 0, 0, .6)' },
+    net: { bg: SHARE_C.cardSoft, border: SHARE_C.accentBorderSoft, text: SHARE_C.text, label: SHARE_C.textDim, note: SHARE_C.text, sub: SHARE_C.textFaint },
+    // 对照主题：税后两卡用紫色底 / 浅色底描紫边
+    compare: { bg: SHARE_C.compareBg, border: SHARE_C.compareBorder, text: SHARE_C.text, label: SHARE_C.labelOnCard, note: SHARE_C.violet, sub: SHARE_C.subOnCard },
+    flat: { bg: SHARE_C.cardSoft, border: 'rgba(167, 139, 250, .35)', text: SHARE_C.text, label: SHARE_C.labelOnCard, note: SHARE_C.text, sub: SHARE_C.subOnCard }
   };
   const t = themes[card.tone];
 
@@ -10326,19 +10400,19 @@ function drawShareSalaryCard(ctx, x, y, w, h, card) {
 // 对比口径的明细卡：沿用单一口径同款卡片，卡片内分税前（绿）/税后（紫）两行
 function drawShareCompareCard(ctx, x, y, w, h, label, preTax, afterTax) {
   shareRoundRect(ctx, x, y, w, h, 24);
-  ctx.fillStyle = '#1e1e1e';
+  ctx.fillStyle = SHARE_C.cardSoft;
   ctx.fill();
-  ctx.strokeStyle = 'rgba(200, 255, 0, .35)';
+  ctx.strokeStyle = SHARE_C.accentBorderSoft;
   ctx.lineWidth = 2;
   ctx.stroke();
 
   ctx.font = `400 26px ${SHARE_FONT}`;
-  ctx.fillStyle = '#999';
+  ctx.fillStyle = SHARE_C.textDim;
   ctx.fillText(label, x + 30, y + h * 0.28);
 
   [
-    { tag: '税前', value: preTax || '¥0.00', color: '#c8ff00' },
-    { tag: '税后', value: afterTax || '¥0.00', color: '#a78bfa' }
+    { tag: '税前', value: preTax || '¥0.00', color: SHARE_C.accentInk },
+    { tag: '税后', value: afterTax || '¥0.00', color: SHARE_C.violet }
   ].forEach((row, i) => {
     const baseY = y + h * (i === 0 ? 0.6 : 0.88);
     ctx.font = `400 22px ${SHARE_FONT}`;
@@ -10361,15 +10435,15 @@ function drawShareCompareCard(ctx, x, y, w, h, label, preTax, afterTax) {
 // 分享图里的扣缴明细卡：两列键值行 + 底部合计实发强调行
 function drawShareTaxCard(ctx, x, y, w, h, tax) {
   shareRoundRect(ctx, x, y, w, h, 24);
-  ctx.fillStyle = '#171717';
+  ctx.fillStyle = SHARE_C.card;
   ctx.fill();
-  ctx.strokeStyle = '#262626';
+  ctx.strokeStyle = SHARE_C.lineSoft;
   ctx.lineWidth = 2;
   ctx.stroke();
 
   ctx.textAlign = 'left';
   ctx.font = `600 28px ${SHARE_FONT}`;
-  ctx.fillStyle = '#ddd';
+  ctx.fillStyle = SHARE_C.textStrong;
   ctx.fillText('本月扣缴明细', x + 32, y + 52);
 
   // 阶段 / 口径标注统一做成实心荧光绿徽章
@@ -10396,7 +10470,7 @@ function drawShareTaxCard(ctx, x, y, w, h, tax) {
   const drawRow = (label, value, rx, ry) => {
     ctx.textAlign = 'left';
     ctx.font = `400 24px ${SHARE_FONT}`;
-    ctx.fillStyle = '#999';
+    ctx.fillStyle = SHARE_C.textDim;
     const labelW = ctx.measureText(label).width;
     ctx.fillText(label, rx, ry);
     // 金额过长时收窄字号，避免与左侧标签挤在一起
@@ -10407,7 +10481,7 @@ function drawShareTaxCard(ctx, x, y, w, h, tax) {
       if (ctx.measureText(value).width <= maxW) break;
     }
     ctx.textAlign = 'right';
-    ctx.fillStyle = '#ddd';
+    ctx.fillStyle = SHARE_C.textStrong;
     ctx.fillText(value, rx + colW, ry);
     ctx.textAlign = 'left';
   };
@@ -10416,7 +10490,7 @@ function drawShareTaxCard(ctx, x, y, w, h, tax) {
 
   // 底部分隔线 + 合计实发
   const lineY = top + 3 * rowH - 4;
-  ctx.strokeStyle = '#262626';
+  ctx.strokeStyle = SHARE_C.lineSoft;
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(x + inner, lineY);
@@ -10426,19 +10500,21 @@ function drawShareTaxCard(ctx, x, y, w, h, tax) {
   const totalY = lineY + 56;
   ctx.textAlign = 'left';
   ctx.font = `500 26px ${SHARE_FONT}`;
-  ctx.fillStyle = '#ddd';
+  ctx.fillStyle = SHARE_C.textStrong;
   ctx.fillText(tax.netLabel || '实发工资', x + inner, totalY);
   ctx.textAlign = 'right';
   ctx.font = `700 34px ${SHARE_MONO}`;
-  ctx.fillStyle = '#c8ff00';
+  ctx.fillStyle = SHARE_C.accentInk;
   ctx.fillText(tax.net, x + w - inner, totalY);
   ctx.textAlign = 'left';
 }
 
 function drawShareCard() {
+  // 生成时按当前主题取色，浅色主题下导出的长图也是浅色
+  SHARE_C = shareColors();
   const data = getShareData();
   const W = 1080, pad = 72;
-  const accent = '#c8ff00', dim = '#999', faint = '#777';
+  const accent = SHARE_C.accentInk, dim = SHARE_C.textDim, faint = SHARE_C.textFaint;
   const sec = shareSections;
   const isCompare = !!data.isCompare;
   const salaryCardH = 176;
@@ -10486,10 +10562,10 @@ function drawShareCard() {
   ctx.textBaseline = 'alphabetic';
 
   // 背景与右上角光晕
-  ctx.fillStyle = '#0f0f0f';
+  ctx.fillStyle = SHARE_C.bg;
   ctx.fillRect(0, 0, W, H);
   const glow = ctx.createRadialGradient(W - 140, 40, 0, W - 140, 40, 780);
-  glow.addColorStop(0, 'rgba(200, 255, 0, .13)');
+  glow.addColorStop(0, SHARE_C.glow);
   glow.addColorStop(1, 'rgba(200, 255, 0, 0)');
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, W, H);
@@ -10498,7 +10574,7 @@ function drawShareCard() {
   ctx.font = `800 58px ${SHARE_FONT}`;
   let bx = pad;
   ['千', '薪', '万苦'].forEach((ch, i) => {
-    ctx.fillStyle = i === 1 ? accent : '#fff';
+    ctx.fillStyle = i === 1 ? accent : SHARE_C.brand;
     ctx.fillText(ch, bx, 126);
     bx += ctx.measureText(ch).width;
   });
@@ -10507,8 +10583,8 @@ function drawShareCard() {
   const statusTone = statusText === '工作中'
     ? { color: accent, bg: 'rgba(200, 255, 0, .10)', border: 'rgba(200, 255, 0, .35)' }
     : statusText === '通勤中'
-      ? { color: '#4da3ff', bg: 'rgba(77, 163, 255, .10)', border: 'rgba(77, 163, 255, .35)' }
-      : { color: '#ff6b6b', bg: 'rgba(255, 107, 107, .10)', border: 'rgba(255, 107, 107, .35)' };
+      ? { color: SHARE_C.statusBlue, bg: 'rgba(77, 163, 255, .10)', border: 'rgba(77, 163, 255, .35)' }
+      : { color: SHARE_C.statusRed, bg: 'rgba(255, 107, 107, .10)', border: 'rgba(255, 107, 107, .35)' };
   ctx.font = `600 26px ${SHARE_FONT}`;
   const badgeW = ctx.measureText(statusText).width + 66;
   const badgeX = W - pad - badgeW;
@@ -10523,7 +10599,7 @@ function drawShareCard() {
   ctx.beginPath();
   ctx.arc(badgeX + 26, badgeY + 26, 6, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#999';
+  ctx.fillStyle = SHARE_C.textDim;
   ctx.fillText(statusText, badgeX + 44, badgeY + 35);
 
   // 日期排在徽章左侧
@@ -10533,7 +10609,7 @@ function drawShareCard() {
   ctx.fillText(`${data.date} ${data.weekday}`, badgeX - 16, 120);
   ctx.textAlign = 'left';
 
-  ctx.strokeStyle = '#2a2a2a';
+  ctx.strokeStyle = SHARE_C.line;
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(pad, 176);
@@ -10560,19 +10636,19 @@ function drawShareCard() {
     const rangeY = barY + 66;
 
     ctx.font = `700 104px ${SHARE_MONO}`;
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = SHARE_C.text;
     ctx.fillText(data.countdown || '00:00:00', pad, countdownY);
 
     // 进度条
     const barH = 14;
     const barW = W - pad * 2;
     shareRoundRect(ctx, pad, barY, barW, barH, barH / 2);
-    ctx.fillStyle = '#262626';
+    ctx.fillStyle = SHARE_C.track;
     ctx.fill();
     const fillW = barW * (data.progress / 100);
     if (fillW > 0) {
       shareRoundRect(ctx, pad, barY, Math.max(fillW, barH), barH, barH / 2);
-      ctx.fillStyle = accent;
+      ctx.fillStyle = SHARE_C.accent;
       ctx.fill();
     }
 
@@ -10601,7 +10677,7 @@ function drawShareCard() {
       // 上方两行大字：税前绿色、税后紫色
       [
         { tag: '税前', color: accent, value: data.preTaxEarned },
-        { tag: '税后', color: '#a78bfa', value: data.earned }
+        { tag: '税后', color: SHARE_C.violet, value: data.earned }
       ].forEach((row, i) => {
         const top = salaryY + 92 + i * compareRowH;
         const tagW = drawShareTaxTag(ctx, pad, top + 34, row.tag, row.tag === '税后' ? 'violet' : 'green');
@@ -10655,24 +10731,24 @@ function drawShareCard() {
       title: '通勤', badge: commuteNote, cols: [
         { label: '去程', value: fmtDurationMinutes(data.commuteBefore), sub: '上班路上' },
         { label: '返程', value: fmtDurationMinutes(data.commuteAfter), sub: '下班路上' },
-        { label: '每日通勤', value: fmtDurationMinutes(data.commuteTotal), sub: data.commuteMode, color: '#fff' }
+        { label: '每日通勤', value: fmtDurationMinutes(data.commuteTotal), sub: data.commuteMode, color: SHARE_C.text }
       ]
     },
     overtime: {
       title: '加班', badge: isLeave ? '调休' : data.taxTag, cols: isLeave ? [
         { label: '换得调休', value: hoursText(data.leaveEarned), sub: '加班累计时长' },
         { label: '已休', value: hoursText(data.leaveUsed), sub: '请假页调休记录' },
-        { label: '剩余调休', value: hoursText(data.leaveEarned - data.leaveUsed), sub: '换得 - 已休', color: '#fff' }
+        { label: '剩余调休', value: hoursText(data.leaveEarned - data.leaveUsed), sub: '换得 - 已休', color: SHARE_C.text }
       ] : [
         { label: '今日加班费', value: data.otTodayMoney, sub: hoursText(data.otTodayHours) },
         { label: '本月加班费', value: data.otMonthMoney, sub: hoursText(data.otMonthHours) },
-        { label: '累计加班', value: hoursText(data.otAllHours), sub: `${data.otCount} 条记录`, color: '#fff' }
+        { label: '累计加班', value: hoursText(data.otAllHours), sub: `${data.otCount} 条记录`, color: SHARE_C.text }
       ]
     },
     ledger: {
       title: '记账', badge: `覆盖 ${data.ledgerDays} 天`, cols: [
         { label: '本月支出', value: data.spendMonth, sub: `日均 ${data.spendAvg}` },
-        { label: '折算工作日', value: data.spendWork, sub: data.spendWork === '—' ? '未设置时薪' : '按时薪折算', color: '#fff' },
+        { label: '折算工作日', value: data.spendWork, sub: data.spendWork === '—' ? '未设置时薪' : '按时薪折算', color: SHARE_C.text },
         { label: '今日支出', value: data.spendToday, sub: `本月 ${data.ledgerCount} 笔` }
       ]
     },
@@ -10686,7 +10762,7 @@ function drawShareCard() {
         { label: '入职天数', value: (lifeOn ? data.lifeTenure : 0) + ' 天' },
         { label: '打工天数', value: (lifeOn ? data.lifeWorkDays : 0) + ' 天' },
         { label: '折合生命', value: (lifeOn ? data.lifeDays.toFixed(1) : '0') + ' 天' },
-        { label: '已换工资', value: lifeOn ? fmtMoneyCompact(data.lifeEarned) : '¥0', color: '#fff' }
+        { label: '已换工资', value: lifeOn ? fmtMoneyCompact(data.lifeEarned) : '¥0', color: SHARE_C.text }
       ]
     },
     year: {
@@ -10694,7 +10770,7 @@ function drawShareCard() {
         { label: '年度已赚', value: data.yearEarned || '¥0.00' },
         { label: '年度进度', value: data.yearProgress || '0%' },
         { label: '剩余预计', value: data.yearRemain || '¥0.00' },
-        { label: '年度消费', value: data.yearSpend || '¥0.00', color: '#fff' }
+        { label: '年度消费', value: data.yearSpend || '¥0.00', color: SHARE_C.text }
       ]
     }
   };
@@ -10703,19 +10779,19 @@ function drawShareCard() {
   const achieveUnlocked = achieveList.filter(a => a.done).length;
   const drawAchievementsBlock = y => {
     shareRoundRect(ctx, pad, y, statW, achieveBlockH, 24);
-    ctx.fillStyle = '#171717';
+    ctx.fillStyle = SHARE_C.card;
     ctx.fill();
-    ctx.strokeStyle = '#262626';
+    ctx.strokeStyle = SHARE_C.lineSoft;
     ctx.lineWidth = 2;
     ctx.stroke();
 
     ctx.textAlign = 'left';
     ctx.font = `600 28px ${SHARE_FONT}`;
-    ctx.fillStyle = '#ddd';
+    ctx.fillStyle = SHARE_C.textStrong;
     ctx.fillText('成就墙', pad + 32, y + 52);
     ctx.textAlign = 'right';
     ctx.font = `400 22px ${SHARE_FONT}`;
-    ctx.fillStyle = '#777';
+    ctx.fillStyle = SHARE_C.textFaint;
     ctx.fillText(`已解锁 ${achieveUnlocked} / ${achieveList.length}`, pad + statW - 32, y + 52);
 
     const inner = 32;
@@ -10726,23 +10802,23 @@ function drawShareCard() {
       const ty = top + Math.floor(i / 4) * (achieveTileH + achieveTileGap);
       const cx = tx + tileW / 2;
       shareRoundRect(ctx, tx, ty, tileW, achieveTileH, 18);
-      // 点亮：荧光绿描边 + 更亮的底；未点亮：深底暗描边，整体压暗
-      ctx.fillStyle = a.done ? 'rgba(200, 255, 0, .13)' : '#101010';
+      // 点亮：荧光绿描边 + 更亮的底；未点亮：浅底暗描边，整体压暗
+      ctx.fillStyle = a.done ? SHARE_C.accentTint : SHARE_C.tileOffBg;
       ctx.fill();
-      ctx.strokeStyle = a.done ? 'rgba(200, 255, 0, .55)' : '#242424';
+      ctx.strokeStyle = a.done ? SHARE_C.accentBorder : SHARE_C.tileOffLine;
       ctx.lineWidth = a.done ? 2.5 : 2;
       ctx.stroke();
 
       ctx.textAlign = 'center';
       ctx.globalAlpha = a.done ? 1 : .25;
       ctx.font = `34px ${SHARE_FONT}`;
-      ctx.fillStyle = '#fff';
+      ctx.fillStyle = SHARE_C.text;
       ctx.fillText(a.icon, cx, ty + 52);
       ctx.globalAlpha = 1;
 
       // 名称过长时逐字收窄，避免溢出格子
       ctx.font = `600 22px ${SHARE_FONT}`;
-      ctx.fillStyle = a.done ? '#fff' : '#6f6f6f';
+      ctx.fillStyle = a.done ? SHARE_C.text : SHARE_C.tileOffText;
       let name = a.title;
       while (name.length > 1 && ctx.measureText(name).width > tileW - 18) name = name.slice(0, -1);
       ctx.fillText(name, cx, ty + 96);
@@ -10755,13 +10831,13 @@ function drawShareCard() {
         const pillH = 28;
         const pillY = ty + 108;
         shareRoundRect(ctx, cx - pillW / 2, pillY, pillW, pillH, pillH / 2);
-        ctx.fillStyle = accent;
+        ctx.fillStyle = SHARE_C.accent;
         ctx.fill();
-        ctx.fillStyle = '#0f0f0f';
+        ctx.fillStyle = SHARE_C.onAccent;
         ctx.fillText(label, cx, pillY + 20);
       } else {
         ctx.font = `400 18px ${SHARE_FONT}`;
-        ctx.fillStyle = '#4a4a4a';
+        ctx.fillStyle = SHARE_C.tileOffText;
         ctx.fillText('未解锁', cx, ty + 126);
       }
     });
@@ -10784,7 +10860,7 @@ function drawShareCard() {
   });
 
   // 页脚
-  ctx.strokeStyle = '#222';
+  ctx.strokeStyle = SHARE_C.line;
   ctx.beginPath();
   ctx.moveTo(pad, footerY);
   ctx.lineTo(W - pad, footerY);
@@ -10795,7 +10871,7 @@ function drawShareCard() {
   ctx.fillText('千薪万苦 · 把薪水变成看得见的时间', pad, footerY + 54);
 
   ctx.font = `400 22px ${SHARE_FONT}`;
-  ctx.fillStyle = '#555';
+  ctx.fillStyle = SHARE_C.textMuted;
   ctx.fillText('数据仅保存在本地，不上传任何服务器', pad, footerY + 102);
 
   // 右侧网站二维码：白底卡片 + 左侧访问说明
@@ -10804,10 +10880,10 @@ function drawShareCard() {
   drawShareQr(ctx, qrX, qrY, qrCardSize);
   ctx.textAlign = 'right';
   ctx.font = `600 28px ${SHARE_FONT}`;
-  ctx.fillStyle = '#ddd';
+  ctx.fillStyle = SHARE_C.textStrong;
   ctx.fillText('扫码访问网站', qrX - 24, qrY + 84);
   ctx.font = `400 24px ${SHARE_FONT}`;
-  ctx.fillStyle = '#9bc200';
+  ctx.fillStyle = SHARE_C.accentInk;
   ctx.fillText(SHARE_SITE_URL.replace(/^https?:\/\//, ''), qrX - 24, qrY + 124);
   ctx.textAlign = 'left';
 
@@ -11321,6 +11397,43 @@ function selectStatsTab(cat) {
   updateStats();
 }
 
+// ============ 深色 / 浅色背景 ============
+const THEME_KEY = 'qianxwk_theme';
+const THEME_ICONS = {
+  // 深色模式下显示太阳（点击切到浅色），浅色模式下显示月亮
+  sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">'
+    + '<circle cx="12" cy="12" r="4.2"/>'
+    + '<path d="M12 2.8v2.1M12 19.1v2.1M2.8 12h2.1M19.1 12h2.1M5.4 5.4l1.5 1.5M17.1 17.1l1.5 1.5M18.6 5.4l-1.5 1.5M6.9 17.1l-1.5 1.5"/>'
+    + '</svg>',
+  moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+    + '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/>'
+    + '</svg>'
+};
+
+function currentTheme() {
+  return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+}
+
+function applyTheme(theme) {
+  const isLight = theme === 'light';
+  if (isLight) document.documentElement.setAttribute('data-theme', 'light');
+  else document.documentElement.removeAttribute('data-theme');
+  // 移动端地址栏 / 状态栏跟随主题
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', isLight ? '#f4f4f0' : '#0f0f0f');
+  const btn = document.getElementById('themeToggleBtn');
+  if (btn) {
+    btn.innerHTML = isLight ? THEME_ICONS.moon : THEME_ICONS.sun;
+    btn.setAttribute('aria-label', isLight ? '切换到深色背景' : '切换到浅色背景');
+  }
+}
+
+function toggleTheme() {
+  const next = currentTheme() === 'light' ? 'dark' : 'light';
+  try { localStorage.setItem(THEME_KEY, next); } catch (e) { /* 写入失败不影响本次切换 */ }
+  applyTheme(next);
+}
+
 // ============ 页面导航 ============
 function switchScreen(name) {
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
@@ -11610,6 +11723,7 @@ let isFirstRun = false;
 try { isFirstRun = !localStorage.getItem('qianxwk_settings'); } catch (e) { isFirstRun = false; }
 
 load();
+applyTheme(currentTheme()); // 同步切换按钮图标与状态栏颜色
 populateCurrencySelect();
 initCustomSelects();
 fillSettingsForm();
