@@ -4509,7 +4509,9 @@ function updateTimer() {
   setFxName('homeMonthFxName');
   setFxLine('homeMonthEarnedFx', monthTotal);
   updateSideSub('monthSideSub', sideMonth);
-  document.getElementById('homeMonthDays').textContent = `已工作 ${formatDays(monthWorked)} 天 / ${getMonthWorkdayTotal(state.shiftDate)} 天`;
+  // 日均已赚：本月已赚 ÷ 已工作天数（含副业）
+  updateMonthDaily('homeMonthDaily', 'homeMonthDailyFx', monthTotal, monthWorked);
+  document.getElementById('timerMonthDays').textContent = `本月已工作 ${formatDays(monthWorked)} 天 / ${getMonthWorkdayTotal(state.shiftDate)} 天`;
 
   // 税后口径：额外展示税前对照卡片，口径标签同步显隐
   updatePreTaxCard(state, monthWorked);
@@ -4541,6 +4543,14 @@ function applyRowTheme(row, theme) {
   if (!row || !classes || row.children.length < 2) return;
   row.children[0].className = classes[0];
   row.children[1].className = classes[1];
+}
+
+// 本月日均已赚：本月累计已赚 ÷ 已工作天数，尚未开始工作时按 0 展示
+function updateMonthDaily(elId, fxId, monthEarned, monthWorked) {
+  const daily = monthWorked > 0 ? monthEarned / monthWorked : 0;
+  const el = document.getElementById(elId);
+  if (el) el.textContent = formatMoney(daily) + '/天';
+  setFxLine(fxId, daily, '/天');
 }
 
 // 对比口径下，用税前薪资折算同一批指标，填充税前卡片
@@ -4579,7 +4589,7 @@ function updatePreTaxCard(state, monthWorked) {
   document.getElementById('preTaxMonthEarned').textContent = formatMoney(preTaxMonthEarned);
   setFxName('preTaxMonthFxName');
   setFxLine('preTaxMonthEarnedFx', preTaxMonthEarned);
-  document.getElementById('preTaxMonthDays').textContent = `已工作 ${formatDays(monthWorked)} 天 / ${getMonthWorkdayTotal(state.shiftDate)} 天`;
+  updateMonthDaily('preTaxMonthDaily', 'preTaxMonthDailyFx', preTaxMonthEarned, monthWorked);
 }
 
 function updateStats() {
@@ -10132,7 +10142,7 @@ function getShareData() {
     isCompare: mode === 'compare',
     earned: txt('earnedToday'),
     monthEarned: txt('homeMonthEarned'),
-    monthDays: txt('homeMonthDays'),
+    monthDays: `已工作 ${formatDays(getWorkedDaysThisMonth())} 天 / ${getMonthWorkdayTotal(getShiftAnchorDate(now))} 天`,
     hourly: txt('hourlyRate'),
     preTaxEarned: txt('preTaxEarnedToday'),
     preTaxMonth: txt('preTaxMonthEarned'),

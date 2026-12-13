@@ -180,6 +180,13 @@ body {
   border-top: 1px solid #2a2a2a;
   line-height: 1.5;
 }
+/* 计时卡内的本月工作时长进度 */
+.timer-month-days {
+  font-size: 12px;
+  color: var(--text-dim);
+  margin-bottom: 10px;
+  font-variant-numeric: tabular-nums;
+}
 
 /* 统计卡片网格 */
 .stats-grid {

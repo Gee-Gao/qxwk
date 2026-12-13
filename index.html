@@ -48,6 +48,7 @@
       </div>
       <div class="timer-display" id="countdownDisplay">00:00:00</div>
       <div class="timer-label" id="countdownLabel">距离今天下班</div>
+      <div class="timer-month-days" id="timerMonthDays">已工作 0 天 / 22 天</div>
       <div class="timer-progress">
         <div class="timer-progress-fill" id="progressFill" style="width:0%"></div>
       </div>
@@ -73,9 +74,10 @@
           <span class="card-note">税前</span>
           <div class="label">本月已赚</div>
           <div class="value" id="preTaxMonthEarned">¥0.00</div>
-          <div class="sub" id="preTaxMonthDays">已工作 0 天 / 22 天</div>
+          <div class="sub" id="preTaxMonthDaily">¥0.00/天</div>
           <div class="fx-name" id="preTaxMonthFxName" style="display:none"></div>
           <div class="fx-sub" id="preTaxMonthEarnedFx" style="display:none"></div>
+          <div class="fx-sub" id="preTaxMonthDailyFx" style="display:none"></div>
         </div>
       </div>
       <div class="stats-row" id="mainStatsRow">
@@ -93,10 +95,11 @@
           <span class="card-note" id="monthTag">税前</span>
           <div class="label">本月已赚</div>
           <div class="value" id="homeMonthEarned">¥0.00</div>
-          <div class="sub" id="homeMonthDays">已工作 0 天 / 22 天</div>
+          <div class="sub" id="homeMonthDaily">¥0.00/天</div>
           <div class="side-sub" id="monthSideSub" style="display:none"></div>
           <div class="fx-name" id="homeMonthFxName" style="display:none"></div>
           <div class="fx-sub" id="homeMonthEarnedFx" style="display:none"></div>
+          <div class="fx-sub" id="homeMonthDailyFx" style="display:none"></div>
         </div>
       </div>
     </div>
