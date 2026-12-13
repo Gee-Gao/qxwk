@@ -948,7 +948,6 @@ function renderCustomMonthPicker() {
     const key = `${customPickerYear}-${String(m).padStart(2, '0')}`;
     const cls = ['month-picker-item'];
     if (key === customCalendarMonth) cls.push('active');
-    if (key === current) cls.push('today');
     const future = key > current;
     html += `<button type="button" class="${cls.join(' ')}"${future ? ' disabled' : ` onclick="pickCustomMonth('${key}')"`}>${m} 月</button>`;
   }
@@ -1102,7 +1101,6 @@ function renderPickerDate() {
   document.getElementById('pickerMonthLabel').textContent = `${pickerViewYear} 年 ${pickerViewMonth + 1} 月`;
   const offset = (new Date(pickerViewYear, pickerViewMonth, 1).getDay() + 6) % 7;
   const days = new Date(pickerViewYear, pickerViewMonth + 1, 0).getDate();
-  const todayKey = fmtDateKey(new Date());
   const maxKey = pickerTarget ? pickerTarget.getAttribute('max') : '';
   const maxDate = parseDateKey(maxKey);
   let html = '';
@@ -1113,7 +1111,6 @@ function renderPickerDate() {
     const disabled = maxDate && dayDate > maxDate;
     const cls = ['cal-day'];
     if (key === pickerSelected) cls.push('selected');
-    if (key === todayKey) cls.push('today');
     html += `<button type="button" class="${cls.join(' ')}"${disabled ? ' disabled' : ''} onclick="selectPickerDay('${key}')">
       <span class="cal-num">${day}</span>
     </button>`;
@@ -8302,7 +8299,6 @@ function renderLedgerCalendar() {
 
   const offset = (new Date(y, m - 1, 1).getDay() + 6) % 7; // 周一排第一列
   const days = new Date(y, m, 0).getDate();
-  const todayKey = fmtDateKey(new Date());
   const dailyTotals = {};
   ledgerMonthRecords(ledgerMonth).forEach(r => {
     dailyTotals[r.date] = (dailyTotals[r.date] || 0) + (Number(r.amount) || 0);
@@ -8314,7 +8310,6 @@ function renderLedgerCalendar() {
     const key = `${ledgerMonth}-${String(day).padStart(2, '0')}`;
     const total = dailyTotals[key] || 0;
     const cls = ['ledger-day'];
-    if (key === todayKey) cls.push('today');
     if (total > 0) cls.push('has-record');
     if (key === ledgerViewDate) cls.push('selected');
     html += `<button type="button" class="${cls.join(' ')}" onclick="selectLedgerDate('${key}')">
@@ -8723,6 +8718,12 @@ function openLeaveMonthPicker() {
   openMonthPickerFor(leaveRecordMonth || currentMonthKey());
 }
 
+// 日期选择器顶部月份：点击后弹出月份快速选择，选完回到日期网格
+function openPickerMonthPicker() {
+  monthPickerTarget = 'picker';
+  openMonthPickerFor(`${pickerViewYear}-${String(pickerViewMonth + 1).padStart(2, '0')}`);
+}
+
 function closeLedgerMonthModal() {
   const overlay = document.getElementById('ledgerMonthModal');
   if (overlay) overlay.classList.remove('show');
@@ -8738,20 +8739,22 @@ function renderLedgerMonthPicker() {
   const gridEl = document.getElementById('ledgerPickerMonths');
   if (!yearEl || !gridEl) return;
   yearEl.textContent = ledgerPickerYear + ' 年';
-  const current = currentMonthKey();
   const isAllowance = monthPickerTarget === 'allowance' || monthPickerTarget === 'jobAllowance';
   const jobLimits = monthPickerTarget === 'jobAllowance' ? jobAllowanceMonthLimits() : null;
   const active = monthPickerTarget === 'jobAllowance'
     ? jobAllowanceMonth
     : (monthPickerTarget === 'allowance'
       ? allowanceMonth
-      : (monthPickerTarget === 'leave' ? leaveRecordMonth : ledgerMonth));
+      : (monthPickerTarget === 'leave'
+        ? leaveRecordMonth
+        : (monthPickerTarget === 'picker'
+          ? `${pickerViewYear}-${String(pickerViewMonth + 1).padStart(2, '0')}`
+          : ledgerMonth)));
   let html = '';
   for (let m = 1; m <= 12; m++) {
     const key = `${ledgerPickerYear}-${String(m).padStart(2, '0')}`;
     const cls = ['month-picker-item'];
     if (key === active) cls.push('active');
-    if (key === current) cls.push('today');
     // 补贴不允许选择未来月份；历史工作还限制在入职 ~ 离职月份之间
     const future = isAllowance && isFutureMonth(key);
     const outOfJob = !!jobLimits && ((jobLimits.min && key < jobLimits.min) || key > jobLimits.max);
@@ -8766,6 +8769,12 @@ function pickLedgerMonth(monthKey) {
     return;
   }
   closeLedgerMonthModal();
+  if (monthPickerTarget === 'picker') {
+    pickerViewYear = Number(monthKey.slice(0, 4));
+    pickerViewMonth = Number(monthKey.slice(5, 7)) - 1;
+    renderPickerDate();
+    return;
+  }
   if (monthPickerTarget === 'allowance') jumpAllowanceMonth(monthKey);
   else if (monthPickerTarget === 'jobAllowance') jumpJobAllowanceMonth(monthKey);
   else if (monthPickerTarget === 'leave') jumpLeaveMonth(monthKey);

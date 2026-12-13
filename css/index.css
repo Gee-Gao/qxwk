@@ -939,6 +939,8 @@ body {
   padding: 16px 0;
   overflow-y: auto; /* 弹窗内容过高时允许滚动，保证矮屏上也能点到按钮 */
 }
+/* 月份选择可能叠加在日期选择器之上，层级要高于普通弹窗 */
+#ledgerMonthModal { z-index: 120; }
 .modal-overlay.show { display: flex; }
 .modal {
   background: var(--surface-1);
@@ -1012,7 +1014,8 @@ body {
 }
 .cal-nav-btn:hover:not(:disabled) { border-color: var(--accent-line); color: var(--accent-ink); }
 .cal-nav-btn:disabled { opacity: .35; cursor: default; }
-#customCalendarTitle { cursor: pointer; }
+#customCalendarTitle { cursor: pointer; transition: color .15s; }
+#customCalendarTitle:hover { color: var(--accent-ink); }
 .cal-weekdays {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
@@ -1559,7 +1562,9 @@ body {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
+  transition: color .15s;
 }
+.ledger-month-label:hover { color: var(--accent-ink); }
 .ledger-month-btn {
   width: 30px;
   height: 30px;
@@ -1608,7 +1613,6 @@ body {
 .month-picker-item:hover { border-color: var(--line-strong); }
 .month-picker-item:disabled { opacity: .35; cursor: default; }
 .month-picker-item:disabled:hover { border-color: var(--line); }
-.month-picker-item.today { color: var(--accent-ink); border-color: var(--accent-line-soft); }
 .month-picker-item.active {
   background: var(--accent);
   border-color: var(--accent-line);
@@ -1658,17 +1662,11 @@ body {
 .ledger-day.empty { background: none; border: none; cursor: default; }
 .ledger-day.has-record { color: var(--text); }
 .ledger-day.selected {
-  border-color: var(--accent-line);
-  background: rgba(200, 255, 0, .06);
-}
-/* 今天默认是选中项，切到其他日期后不再保留独立高亮 */
-.ledger-day.today.selected .l-day-num {
   background: var(--accent);
+  border-color: var(--accent-line);
   color: #000;
-  border-radius: 999px;
-  padding: 1px 6px;
-  font-weight: 700;
 }
+.ledger-day.selected .l-day-amount { color: rgba(0, 0, 0, .72); }
 .ledger-day .l-day-amount {
   font-size: 9px;
   line-height: 1;
@@ -3117,7 +3115,9 @@ body {
   font-size: 14px;
   font-weight: 600;
   color: var(--text);
+  cursor: pointer;
 }
+.picker-month:hover { color: var(--accent-ink); }
 .picker-grid {
   margin-bottom: 10px;
 }
@@ -3128,9 +3128,6 @@ body {
   background: var(--accent);
   border-color: var(--accent-line);
   color: #000;
-}
-.picker-grid .cal-day.today {
-  border-color: var(--accent-line);
 }
 .picker-grid .cal-day:disabled {
   opacity: .28;
@@ -3211,7 +3208,7 @@ body {
 .ledger-tab.active,
 .ledger-scope-tab.active,
 .month-picker-item.active,
-.ledger-day.today.selected .l-day-num,
+.ledger-day.selected,
 .ledger-cat.active,
 .seg-btn.active,
 .picker-grid .cal-day.selected,
