@@ -11630,6 +11630,62 @@ function closeAppInstallModal() {
   if (modal) modal.classList.remove('show');
 }
 
+// 关于页：版本记录
+const QXWK_VERSION_LOG = [
+  { date: '2026/12/13', items: ['支持深色 / 浅色背景切换', '计时页面展示优化', '日历展示优化'] },
+  { date: '2026/12/09', items: ['加班支持按固定金额加工资', '请假支持按固定金额扣工资'] },
+  { date: '2026/12/03', items: ['入职日期改为必填', '修复税前税后对比模式下午计时页只显示税后计时', '统计与副业数据联动', '修复小屏手机输入框错位'] },
+  { date: '2026/12/01', items: ['支持副业，可独立设置副业薪资与工时'] },
+  { date: '2026/11/30', items: ['历史工作支持录入补贴'] },
+  { date: '2026/11/27', items: ['支持调薪记录，固定月薪与累计工时两种口径数据隔离', '支持连续多天批量录入加班、请假', '删除确认统一为应用内弹窗', '请假支持跳过自动通勤记账'] },
+  { date: '2026/11/26', items: ['分享图支持扣缴明细', '新增入职月、转正月徽章'] },
+  { date: '2026/11/24', items: ['新增成就墙', '月薪、时薪最小值调整为 0.01'] },
+  { date: '2026/11/23', items: ['请假记录支持月份快速选择', '手动通勤与周期通勤记账金额合并统计', '加班页面展示优化'] },
+  { date: '2026/11/20', items: ['支持请假记录，请假计薪比例可单独设置', '分享支持预览', '工时阶梯倍率与班次轮休展示优化'] },
+  { date: '2026/11/19', items: ['分享支持二维码', '支持录入收入补贴', '设置页窄屏展示优化'] },
+  { date: '2026/11/18', items: ['工作时间支持班次循环，适配两班倒 / 三班倒', '自定义工作日支持补录历史数据', '各统计卡片增加税前税后徽章'] },
+  { date: '2026/11/17', items: ['支持按累计工时计算工资', '「关于」增加 App 安装入口'] },
+  { date: '2026/11/16', items: ['记账支持按周期模板自动记账', '通勤记账可选择城市折扣规则', '生命消耗大盘支持当前工作与累计工作切换'] },
+  { date: '2026/11/13', items: ['记账柱状图显示金额', '修复外币汇率样式问题', '提供 APK 安装包'] },
+  { date: '2026/11/12', items: ['支持多段工作经历', '设置页面交互优化'] },
+  { date: '2026/11/11', items: ['新增时薪波动曲线', '分享支持自定义模块与顺序', '记账支持年度统计', 'PWA 联网数据优先'] },
+  { date: '2026/11/10', items: ['支持分享计时结果与收入情况'] },
+  { date: '2026/11/09', items: ['支持记账', '支持导入导出本地数据', '金额折算由自然日改为工作日口径'] },
+  { date: '2026/11/06', items: ['「看一看」页面增加扣费明细', '收入起点从入职日期开始计算'] },
+  { date: '2026/11/05', items: ['支持夜班'] },
+  { date: '2026/11/04', items: ['支持通勤时间计时'] },
+  { date: '2026/10/24', items: ['自定义工作日交互优化'] },
+  { date: '2026/10/19', items: ['生命消耗大盘增加入职天数', '汇率每天自动更新一次'] },
+  { date: '2026/10/14', items: ['支持外币展示', '加班与计时联动优化', '设置页自动保存'] },
+  { date: '2026/10/13', items: ['支持 PWA 安装', '支持税前、税后、税前税后对比三种口径'] },
+  { date: '2026/10/08', items: ['计时页面支持试用期 / 正式期'] },
+  { date: '2026/09/29', items: ['支持大小周工作日设置'] },
+  { date: '2026/09/23', items: ['节假日数据缓存'] },
+  { date: '2026/09/18', items: ['首个版本上线：时薪计算、生命消耗大盘、反向计算器等功能'] }
+];
+
+function openVersionLogModal() {
+  const list = document.getElementById('versionLogList');
+  if (list && !list.dataset.rendered) {
+    list.innerHTML = QXWK_VERSION_LOG.map((entry, idx) => `
+      <div class="version-item">
+        <div class="version-head">
+          <span class="version-date">${entry.date}</span>
+          ${idx === 0 ? '<span class="version-badge">最新</span>' : ''}
+        </div>
+        <ul class="version-changes">${entry.items.map(t => `<li>${t}</li>`).join('')}</ul>
+      </div>`).join('');
+    list.dataset.rendered = '1';
+  }
+  const modal = document.getElementById('versionLogModal');
+  if (modal) modal.classList.add('show');
+}
+
+function closeVersionLogModal() {
+  const modal = document.getElementById('versionLogModal');
+  if (modal) modal.classList.remove('show');
+}
+
 // ============ 自绘下拉框 ============
 // 原生 select 展开后的蓝色悬停高亮是系统绘制、CSS 无法覆盖，统一换成自绘菜单
 function initCustomSelects() {

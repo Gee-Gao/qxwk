@@ -1053,7 +1053,8 @@
         欢迎提出改进想法与建议，期待一起交流完善。
       </p>
       <div class="install-tip">
-        <a href="javascript:void(0)" onclick="openAppInstallModal()">查看APP安装方式</a>
+        <a href="javascript:void(0)" onclick="openAppInstallModal()">App安装方式</a>
+        <a href="javascript:void(0)" onclick="openVersionLogModal()">版本记录</a>
       </div>
     </div>
   </div>
@@ -1288,6 +1289,15 @@
           <li>下载后直接安装即可（需允许「安装未知来源应用」）</li>
         </ol>
       </div>
+    </div>
+  </div>
+
+  <!-- 版本记录弹窗 -->
+  <div class="modal-overlay" id="versionLogModal" onclick="if(event.target===this) closeVersionLogModal()">
+    <div class="modal version-modal">
+      <h3><span>版本记录</span> <button class="close" onclick="closeVersionLogModal()">×</button></h3>
+      <div class="version-note">按更新时间倒序，记录主要功能更新与修复</div>
+      <div class="version-list" id="versionLogList"></div>
     </div>
   </div>
 
